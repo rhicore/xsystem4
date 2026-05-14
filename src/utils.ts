@@ -87,10 +87,45 @@ export type GameIni = { iniPath: string, gameName: string };
 
 export async function loadGameIni(files: ZipFile[]): Promise<GameIni | null> {
     const iniFile = files.find(f => f.name.match(/(^|\/)(System40|AliceStart)\.ini$/i));
+    console.info('[xsystem4-web] loadGameIni: scanning ZIP entries', {
+        fileCount: files.length,
+        iniPath: iniFile?.name ?? null,
+    });
     if (!iniFile) return null;
-    const ini = new TextDecoder('shift_jis', { fatal: true }).decode(await iniFile.extract());
+    const iniBytes = await iniFile.extract();
+    const ini = decodeGameIni(iniBytes, iniFile.name);
     const match = ini.match(/^GameName\s*=\s*"(.*)"/m);
-    if (!match) return null;
+    if (!match) {
+        console.warn('[xsystem4-web] loadGameIni: GameName was not found', {
+            iniPath: iniFile.name,
+            preview: ini.slice(0, 200),
+        });
+        return null;
+    }
     const gameName = match[1];
+    console.info('[xsystem4-web] loadGameIni: parsed GameName', {
+        iniPath: iniFile.name,
+        gameName,
+    });
     return { iniPath: iniFile.name, gameName };
+}
+
+function decodeGameIni(data: Uint8Array, iniPath: string): string {
+    const encodings = ['shift_jis', 'gb18030', 'utf-8'];
+    let lastError: unknown = null;
+    for (const encoding of encodings) {
+        try {
+            const text = new TextDecoder(encoding, { fatal: true }).decode(data);
+            console.info('[xsystem4-web] loadGameIni: decoded ini', { iniPath, encoding });
+            return text;
+        } catch (e) {
+            lastError = e;
+            console.warn('[xsystem4-web] loadGameIni: failed to decode ini', {
+                iniPath,
+                encoding,
+                error: e instanceof Error ? e.message : e,
+            });
+        }
+    }
+    throw lastError;
 }

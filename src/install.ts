@@ -18,7 +18,16 @@ $('#file-picker').addEventListener('change', async (evt: Event) => {
 
 // Extract game files under '/game' OPFS directory.
 export async function InstallFromZip(zipFile: File) {
+    console.info('[xsystem4-web] InstallFromZip: selected ZIP', {
+        name: zipFile.name,
+        size: zipFile.size,
+        type: zipFile.type,
+    });
     const files = await zip.load(zipFile);
+    console.info('[xsystem4-web] InstallFromZip: loaded ZIP entries', {
+        fileCount: files.length,
+        sample: files.slice(0, 20).map(f => f.name),
+    });
     const ini = await loadGameIni(files);
     if (!ini) {
         addToast(dictionary.no_game_data_in_zip, 'error');
@@ -28,14 +37,17 @@ export async function InstallFromZip(zipFile: File) {
 
     const progress = new InstallProgress(files.reduce((sum, f) => sum + f.uncompressedSize, 0));
     const opfs_writer = new OPFSWriter((_, n) => progress.increase(n));
+    console.info('[xsystem4-web] InstallFromZip: detected game ini', ini);
 
     // Clear previous installation if exists.
     try {
         const root = await navigator.storage.getDirectory();
         await root.removeEntry(OPFS_GAMEDIR, { recursive: true });
+        console.info('[xsystem4-web] InstallFromZip: cleared previous OPFS game directory');
     } catch (e) {}
 
     const rootInZip = dirname(ini.iniPath);
+    console.info('[xsystem4-web] InstallFromZip: extracting game files', { rootInZip });
     for (const file of files) {
         if (!file.name.startsWith(rootInZip + '/') || file.name.endsWith('/')) {
             progress.increase(file.uncompressedSize);
@@ -50,6 +62,12 @@ export async function InstallFromZip(zipFile: File) {
                 await opfs_writer.writeZipFile(path, file);
                 break;
             } catch (e) {
+                console.warn('[xsystem4-web] InstallFromZip: failed to write file', {
+                    zipPath: file.name,
+                    opfsPath: path,
+                    retryCount,
+                    error: e,
+                });
                 gtag('event', 'InstallWorkerError', { Message: e, RetryCount: retryCount });
                 if (++retryCount >= 3) {
                     addToast(dictionary.file_write_error + `\n${e}`, 'error');
@@ -62,6 +80,7 @@ export async function InstallFromZip(zipFile: File) {
     progress.finish();
     localStorage.setItem('installed', 'true');
     gtag('event', 'InstallSuccess', { Title: ini.gameName });
+    console.info('[xsystem4-web] InstallFromZip: installation finished', { title: ini.gameName });
 }
 
 class InstallProgress {

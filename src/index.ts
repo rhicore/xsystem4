@@ -17,7 +17,16 @@ $('#file-picker').addEventListener('change', (evt: Event) => {
 }, false);
 
 export async function handleZip(zipFile: File) {
+    console.info('[xsystem4-web] handleZip: selected ZIP', {
+        name: zipFile.name,
+        size: zipFile.size,
+        type: zipFile.type,
+    });
     const files = await zip.load(zipFile);
+    console.info('[xsystem4-web] handleZip: loaded ZIP entries', {
+        fileCount: files.length,
+        sample: files.slice(0, 20).map(f => f.name),
+    });
     const ini = await loadGameIni(files);
     if (!ini) {
         if (files.find(f => f.name.match(/SA\.ALD$/i))) {
@@ -29,6 +38,7 @@ export async function handleZip(zipFile: File) {
         }
         return;
     }
+    console.info('[xsystem4-web] handleZip: detected game ini', ini);
 
     let icon: Uint8Array<ArrayBuffer> | null = null;
     // Find an .ico file.
@@ -94,6 +104,14 @@ async function generateManifest(title: string, icon: Uint8Array<ArrayBuffer> | n
 registerErrorHandlers();
 
 if (!navigator.storage || !navigator.storage.estimate) {
+    console.warn('[xsystem4-web] unsupported browser check failed', {
+        isSecureContext,
+        userAgent: navigator.userAgent,
+        hasStorage: !!navigator.storage,
+        hasStorageEstimate: !!navigator.storage?.estimate,
+        protocol: location.protocol,
+        host: location.host,
+    });
     ($('#file-picker') as HTMLInputElement).disabled = true;
     addToast(dictionary.unsupported_browser, 'error');
     gtag('event', 'UnsupportedBrowser');
